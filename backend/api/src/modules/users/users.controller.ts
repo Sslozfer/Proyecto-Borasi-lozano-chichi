@@ -1,0 +1,50 @@
+import { Controller, Get, Post, Body, Param, Req, UseGuards, ParseIntPipe } from '@nestjs/common';
+import { UsersService } from './users.service';
+import { JwtAuthGuard, RolesGuard, Roles } from '../auth/jwt-auth.guard';
+import { User } from './users.entity';
+
+@Controller('users')
+export class UsersController {
+  constructor(private usersService: UsersService) {}
+
+  // Crear usuario (sin auth — lo usa el registro, pero también útil para tests)
+  @Post()
+  create(@Body() data: Partial<User>) {
+    return this.usersService.create(data);
+  }
+
+  // Ranking público
+  @Get('ranking')
+  getRanking() {
+    return this.usersService.getRanking();
+  }
+
+  // Perfil propio
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  getOwnProfile(@Req() req) {
+    return this.usersService.getOwnProfile(req.user.id);
+  }
+
+  // Perfil público — cualquiera
+  @Get(':id')
+  getPublicProfile(@Param('id', ParseIntPipe) id: number) {
+    return this.usersService.getPublicProfile(id);
+  }
+
+  // Perfil para empresas — agrega zona y salario si busca empleo
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('company', 'admin')
+  @Get(':id/company-view')
+  getCompanyProfile(@Param('id', ParseIntPipe) id: number) {
+    return this.usersService.getCompanyProfile(id);
+  }
+
+  // Perfil admin — agrega fraud score y reliability
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get(':id/admin-view')
+  getAdminProfile(@Param('id', ParseIntPipe) id: number) {
+    return this.usersService.getAdminProfile(id);
+  }
+}
