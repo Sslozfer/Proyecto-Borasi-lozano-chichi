@@ -37,7 +37,6 @@ services:
       JWT_REFRESH_SECRET: otro-secreto-diferente-y-largo-para-el-refresh-token
       PORT: 3000
       FRONTEND_URL: http://localhost:3003
-      CORS_ORIGIN: http://localhost:3003
       ANTHROPIC_API_KEY: ''
     ports:
       - '3002:3000'
