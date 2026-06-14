@@ -221,4 +221,39 @@ export class RatingsService {
     );
     return result.length > 0;
   }
+
+  // ─── Evaluaciones del usuario ────────────────────────────────────────────────
+
+  async getReceived(userId: number) {
+    return this.ratingRepo
+      .createQueryBuilder('r')
+      .innerJoin(User, 'fromUser', 'fromUser.id = r.from_user_id')
+      .innerJoin(EvaluationCategory, 'cat', 'cat.id = r.evaluation_category_id')
+      .select('r.id', 'id')
+      .addSelect('r.score', 'score')
+      .addSelect('r.source_type', 'source_type')
+      .addSelect('r.created_at', 'created_at')
+      .addSelect('r.is_anonymous', 'is_anonymous')
+      .addSelect('cat.name', 'category')
+      .addSelect(`CASE WHEN r.is_anonymous THEN 'Anónimo' ELSE fromUser.name END`, 'from_name')
+      .where('r.to_user_id = :userId', { userId })
+      .orderBy('r.created_at', 'DESC')
+      .getRawMany();
+  }
+
+  async getGiven(userId: number) {
+    return this.ratingRepo
+      .createQueryBuilder('r')
+      .innerJoin(User, 'toUser', 'toUser.id = r.to_user_id')
+      .innerJoin(EvaluationCategory, 'cat', 'cat.id = r.evaluation_category_id')
+      .select('r.id', 'id')
+      .addSelect('r.score', 'score')
+      .addSelect('r.source_type', 'source_type')
+      .addSelect('r.created_at', 'created_at')
+      .addSelect('cat.name', 'category')
+      .addSelect('toUser.name', 'to_name')
+      .where('r.from_user_id = :userId', { userId })
+      .orderBy('r.created_at', 'DESC')
+      .getRawMany();
+  }
 }

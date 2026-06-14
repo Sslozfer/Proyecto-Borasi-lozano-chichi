@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Card, CardContent, CardHeader } from '@/components/common/Card';
 import { Badge } from '@/components/common/Badge';
@@ -73,7 +74,9 @@ export default function RatingsPage() {
           ))}
         </div>
 
-        <Button>Nueva Evaluación</Button>
+        <Link href="/my-evaluations">
+          <Button>Nueva Evaluación</Button>
+        </Link>
       </div>
     </MainLayout>
   );

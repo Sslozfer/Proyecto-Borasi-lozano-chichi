@@ -43,6 +43,16 @@ export class UsersService {
     return this.userRepo.findOne({ where: { id } });
   }
 
+  async updateOwnProfile(userId: number, data: { name?: string; email?: string }) {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+
+    if (data.name !== undefined) user.name = data.name;
+    if (data.email !== undefined) user.email = data.email;
+
+    return this.userRepo.save(user);
+  }
+
   async getRanking() {
     return this.userRepo.find({
       select: ['id', 'name', 'performance_score'],

@@ -189,6 +189,13 @@ Sugerí entre 5 y 10 categorías.
     });
   }
 
+  async getAllActiveCategories(): Promise<EvaluationCategory[]> {
+    return this.categoryRepo.find({
+      where: { is_active: true },
+      order: { name: 'ASC' },
+    });
+  }
+
   async createCategoryManually(data: {
     job_type_id:     number;
     name:            string;

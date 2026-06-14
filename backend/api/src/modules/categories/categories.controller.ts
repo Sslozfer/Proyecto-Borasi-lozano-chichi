@@ -12,6 +12,11 @@ export class CategoriesController {
 
   // ─── Públicos ────────────────────────────────────────────────────────────────
 
+  @Get()
+  getAll() {
+    return this.categoriesService.getAllActiveCategories();
+  }
+
   @Get('job-types')
   getJobTypes(@Query('active') active?: string) {
     return this.categoriesService.getJobTypes(active === 'true');

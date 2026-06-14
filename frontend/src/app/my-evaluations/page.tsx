@@ -6,26 +6,40 @@ import { Card, CardContent, CardHeader } from '@/components/common/Card';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { Badge } from '@/components/common/Badge';
-import { useAuthStore } from '@/store/auth.store';
-import { ratingsApi, categoriesApi, type Category } from '@/lib/api';
+import { ratingsApi, categoriesApi, type Category, type RatingEntry } from '@/lib/api';
 import { X } from 'lucide-react';
 
-const mockReceived = [
-  { id: '1', from: 'Carlos Rodríguez', skill: 'React', score: 95, context: 'Jefe', date: '2024-01-15', comment: 'Excelente trabajo en el proyecto frontend' },
-  { id: '2', from: 'Ana Martínez', skill: 'TypeScript', score: 92, context: 'Par', date: '2024-01-10', comment: 'Gran dominio del sistema de tipos' },
-];
-const mockGiven = [
-  { id: '3', to: 'María López', skill: 'Data Science', score: 94, context: 'Colega', date: '2024-01-12' },
-];
+const sourceTypeLabels: Record<string, string> = {
+  employer: 'Empleador/Jefe',
+  peer: 'Par/Colega',
+  client: 'Cliente',
+};
 
 export default function MyEvaluationsPage() {
   const [activeTab, setActiveTab] = useState<'received' | 'given'>('received');
+  const [received, setReceived] = useState<RatingEntry[]>([]);
+  const [given, setGiven] = useState<RatingEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const [showModal, setShowModal] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [form, setForm] = useState({ to_user_id: '', evaluation_category_id: '', score: '80', source_type: 'peer' as const });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  const loadEvaluations = () => {
+    setLoading(true);
+    Promise.all([
+      ratingsApi.getReceived().catch(() => []),
+      ratingsApi.getGiven().catch(() => []),
+    ]).then(([r, g]) => {
+      setReceived(r);
+      setGiven(g);
+    }).finally(() => setLoading(false));
+  };
+
+  useEffect(() => { loadEvaluations(); }, []);
 
   useEffect(() => {
     if (showModal && categories.length === 0) {
@@ -45,6 +59,7 @@ export default function MyEvaluationsPage() {
         source_type: form.source_type,
       });
       setSuccess(true);
+      loadEvaluations();
       setTimeout(() => { setShowModal(false); setSuccess(false); }, 1500);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error al enviar evaluación');
@@ -71,56 +86,73 @@ export default function MyEvaluationsPage() {
                   activeTab === tab ? 'text-blue-600 border-b-2 border-blue-600' : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
-                {tab === 'received' ? `Recibidas (${mockReceived.length})` : `Dadas (${mockGiven.length})`}
+                {tab === 'received' ? `Recibidas (${received.length})` : `Dadas (${given.length})`}
               </button>
             ))}
           </div>
           <Button onClick={() => setShowModal(true)}>+ Nueva Evaluación</Button>
         </div>
 
-        {activeTab === 'received' && (
+        {loading && (
           <div className="space-y-4">
-            {mockReceived.map((ev) => (
-              <Card key={ev.id}>
-                <CardContent className="pt-6">
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-bold text-gray-900">{ev.from} te evaluó en <span className="text-blue-600">{ev.skill}</span></h3>
-                      <p className="text-sm text-gray-500 mt-1">{ev.date}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-3xl font-bold text-blue-600">{ev.score}</p>
-                      <Badge variant="info">{ev.context}</Badge>
-                    </div>
-                  </div>
-                  {ev.comment && (
-                    <p className="text-gray-700 p-3 bg-gray-50 rounded-lg italic text-sm">"{ev.comment}"</p>
-                  )}
-                </CardContent>
-              </Card>
+            {[...Array(2)].map((_, i) => (
+              <Card key={i}><CardContent className="pt-6 h-24 animate-pulse bg-gray-50 rounded-xl" /></Card>
             ))}
           </div>
         )}
 
-        {activeTab === 'given' && (
-          <div className="space-y-4">
-            {mockGiven.map((ev) => (
-              <Card key={ev.id}>
-                <CardContent className="pt-6">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h3 className="font-bold text-gray-900">Evaluaste a <span className="text-blue-600">{ev.to}</span> en {ev.skill}</h3>
-                      <p className="text-sm text-gray-500 mt-1">{ev.date}</p>
+        {!loading && activeTab === 'received' && (
+          received.length === 0 ? (
+            <p className="text-center text-gray-500 py-8">Todavía no recibiste evaluaciones.</p>
+          ) : (
+            <div className="space-y-4">
+              {received.map((ev) => (
+                <Card key={ev.id}>
+                  <CardContent className="pt-6">
+                    <div className="flex items-start justify-between mb-3">
+                      <div>
+                        <h3 className="font-bold text-gray-900">
+                          {ev.from_name ?? 'Alguien'} te evaluó en <span className="text-blue-600">{ev.category}</span>
+                        </h3>
+                        <p className="text-sm text-gray-500 mt-1">{new Date(ev.created_at).toLocaleDateString()}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-3xl font-bold text-blue-600">{ev.score}</p>
+                        <Badge variant="info">{sourceTypeLabels[ev.source_type] ?? ev.source_type}</Badge>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-3xl font-bold text-blue-600">{ev.score}</p>
-                      <Badge variant="info">{ev.context}</Badge>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )
+        )}
+
+        {!loading && activeTab === 'given' && (
+          given.length === 0 ? (
+            <p className="text-center text-gray-500 py-8">Todavía no diste evaluaciones.</p>
+          ) : (
+            <div className="space-y-4">
+              {given.map((ev) => (
+                <Card key={ev.id}>
+                  <CardContent className="pt-6">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <h3 className="font-bold text-gray-900">
+                          Evaluaste a <span className="text-blue-600">{ev.to_name}</span> en {ev.category}
+                        </h3>
+                        <p className="text-sm text-gray-500 mt-1">{new Date(ev.created_at).toLocaleDateString()}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-3xl font-bold text-blue-600">{ev.score}</p>
+                        <Badge variant="info">{sourceTypeLabels[ev.source_type] ?? ev.source_type}</Badge>
+                      </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )
         )}
       </div>
 

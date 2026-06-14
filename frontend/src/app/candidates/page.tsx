@@ -1,13 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
-import { Card, CardContent, CardHeader } from '@/components/common/Card';
+import { Card, CardContent } from '@/components/common/Card';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { Avatar } from '@/components/common/Avatar';
 import { Input } from '@/components/common/Input';
 import { Search } from 'lucide-react';
+import Link from 'next/link';
 
 const mockCandidates = [
   {
@@ -18,6 +19,7 @@ const mockCandidates = [
     skills: ['Python', 'Machine Learning', 'TensorFlow'],
     compatibility: 95,
     verified: true,
+    email: 'maria@example.com',
   },
   {
     id: '2',
@@ -27,6 +29,7 @@ const mockCandidates = [
     skills: ['React', 'Node.js', 'PostgreSQL'],
     compatibility: 88,
     verified: true,
+    email: 'juan@example.com',
   },
   {
     id: '3',
@@ -36,10 +39,22 @@ const mockCandidates = [
     skills: ['Docker', 'Kubernetes', 'AWS'],
     compatibility: 82,
     verified: false,
+    email: 'carlos@example.com',
   },
 ];
 
 export default function CandidatesPage() {
+  const [query, setQuery] = useState('');
+  const [contactId, setContactId] = useState<string | null>(null);
+
+  const q = query.trim().toLowerCase();
+  const candidates = mockCandidates.filter((c) =>
+    q === '' ||
+    c.name.toLowerCase().includes(q) ||
+    c.title.toLowerCase().includes(q) ||
+    c.skills.some((s) => s.toLowerCase().includes(q))
+  );
+
   return (
     <MainLayout>
       <div className="space-y-6">
@@ -53,13 +68,21 @@ export default function CandidatesPage() {
         <div className="flex gap-2">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-            <Input placeholder="Buscar candidatos..." className="pl-10" />
+            <Input
+              placeholder="Buscar por nombre, título o skill..."
+              className="pl-10"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
           </div>
-          <Button>Filtrar</Button>
         </div>
 
+        {candidates.length === 0 && (
+          <p className="text-center text-gray-500 py-8">No se encontraron candidatos para "{query}".</p>
+        )}
+
         <div className="space-y-4">
-          {mockCandidates.map((candidate) => (
+          {candidates.map((candidate) => (
             <Card key={candidate.id}>
               <CardContent className="pt-6">
                 <div className="flex items-start justify-between mb-4">
@@ -104,10 +127,22 @@ export default function CandidatesPage() {
                   </div>
                 </div>
 
+                {contactId === candidate.id && (
+                  <p className="text-sm text-gray-600 mb-3 p-2 bg-gray-50 rounded-lg">
+                    📧 Contacto: <a href={`mailto:${candidate.email}`} className="text-blue-600 hover:underline">{candidate.email}</a>
+                  </p>
+                )}
+
                 <div className="flex gap-2">
-                  <Button className="flex-1">Ver Perfil</Button>
-                  <Button variant="secondary" className="flex-1">
-                    Contactar
+                  <Link href={`/professionals/${candidate.id}`} className="flex-1">
+                    <Button className="w-full">Ver Perfil</Button>
+                  </Link>
+                  <Button
+                    variant="secondary"
+                    className="flex-1"
+                    onClick={() => setContactId(contactId === candidate.id ? null : candidate.id)}
+                  >
+                    {contactId === candidate.id ? 'Ocultar Contacto' : 'Contactar'}
                   </Button>
                 </div>
               </CardContent>

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Req, UseGuards, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Req, UseGuards, ParseIntPipe } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/jwt-auth.guard';
 import { User } from './users.entity';
@@ -24,6 +24,13 @@ export class UsersController {
   @Get('me')
   getOwnProfile(@Req() req) {
     return this.usersService.getOwnProfile(req.user.id);
+  }
+
+  // Editar perfil propio (nombre / email)
+  @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  updateOwnProfile(@Body() data: { name?: string; email?: string }, @Req() req) {
+    return this.usersService.updateOwnProfile(req.user.id, data);
   }
 
   // Perfil público — cualquiera

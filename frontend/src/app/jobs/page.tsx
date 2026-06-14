@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
-import { Card, CardContent, CardHeader } from '@/components/common/Card';
+import { Card, CardContent } from '@/components/common/Card';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { Search } from 'lucide-react';
+import { jobsApi } from '@/lib/api';
 
 const mockJobs = [
   {
@@ -39,6 +40,32 @@ const mockJobs = [
 ];
 
 export default function JobsPage() {
+  const [query, setQuery] = useState('');
+  const [applyingId, setApplyingId] = useState<string | null>(null);
+  const [status, setStatus] = useState<Record<string, 'ok' | 'error' | undefined>>({});
+
+  const q = query.trim().toLowerCase();
+  const jobs = mockJobs.filter((job) =>
+    q === '' ||
+    job.title.toLowerCase().includes(q) ||
+    job.company.toLowerCase().includes(q) ||
+    job.location.toLowerCase().includes(q) ||
+    job.skills.some((s) => s.toLowerCase().includes(q))
+  );
+
+  const handleApply = async (jobId: string) => {
+    setApplyingId(jobId);
+    setStatus((s) => ({ ...s, [jobId]: undefined }));
+    try {
+      await jobsApi.apply(Number(jobId));
+      setStatus((s) => ({ ...s, [jobId]: 'ok' }));
+    } catch {
+      setStatus((s) => ({ ...s, [jobId]: 'error' }));
+    } finally {
+      setApplyingId(null);
+    }
+  };
+
   return (
     <MainLayout>
       <div className="space-y-6">
@@ -52,13 +79,21 @@ export default function JobsPage() {
         <div className="flex gap-2">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-            <Input placeholder="Buscar empleos..." className="pl-10" />
+            <Input
+              placeholder="Buscar por título, empresa, ubicación o skill..."
+              className="pl-10"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
           </div>
-          <Button>Filtrar</Button>
         </div>
 
+        {jobs.length === 0 && (
+          <p className="text-center text-gray-500 py-8">No se encontraron empleos para "{query}".</p>
+        )}
+
         <div className="space-y-4">
-          {mockJobs.map((job) => (
+          {jobs.map((job) => (
             <Card key={job.id}>
               <CardContent className="pt-6">
                 <div className="flex items-start justify-between mb-4">
@@ -87,7 +122,24 @@ export default function JobsPage() {
                   </div>
                 </div>
 
-                <Button className="w-full">Ver Detalles y Aplicar</Button>
+                {status[job.id] === 'ok' && (
+                  <p className="text-sm text-green-600 mb-2">
+                    ✓ Solicitud enviada. Podés verla en "Mis Solicitudes".
+                  </p>
+                )}
+                {status[job.id] === 'error' && (
+                  <p className="text-sm text-red-600 mb-2">
+                    No se pudo enviar la solicitud (revisá que estés logueado y que la publicación exista).
+                  </p>
+                )}
+
+                <Button
+                  className="w-full"
+                  isLoading={applyingId === job.id}
+                  onClick={() => handleApply(job.id)}
+                >
+                  Aplicar
+                </Button>
               </CardContent>
             </Card>
           ))}
