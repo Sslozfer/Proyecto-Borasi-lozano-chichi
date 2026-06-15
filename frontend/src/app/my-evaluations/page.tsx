@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/common/Card';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { Badge } from '@/components/common/Badge';
-import { ratingsApi, categoriesApi, type Category, type RatingEntry } from '@/lib/api';
+import { ratingsApi, categoriesApi, type Category, type RatingEntry, type JobType } from '@/lib/api';
 import { X } from 'lucide-react';
 
 const sourceTypeLabels: Record<string, string> = {
@@ -22,11 +22,23 @@ export default function MyEvaluationsPage() {
   const [loading, setLoading] = useState(true);
 
   const [showModal, setShowModal] = useState(false);
+  const [jobTypes, setJobTypes] = useState<JobType[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [form, setForm] = useState({ to_user_id: '', evaluation_category_id: '', score: '80', source_type: 'peer' as const });
+  const [form, setForm] = useState({
+    to_user_id: '',
+    job_type_id: '',
+    evaluation_category_id: '',
+    score: '80',
+    source_type: 'peer' as 'employer' | 'peer' | 'client',
+  });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  // Categorías del rubro elegido que la fuente seleccionada puede evaluar
+  // (ej: un "peer" solo ve subáreas con peer_weight > 0)
+  const weightKey = `${form.source_type}_weight` as 'employer_weight' | 'peer_weight' | 'client_weight';
+  const availableCategories = categories.filter((c) => c[weightKey] > 0);
 
   const loadEvaluations = () => {
     setLoading(true);
@@ -42,10 +54,15 @@ export default function MyEvaluationsPage() {
   useEffect(() => { loadEvaluations(); }, []);
 
   useEffect(() => {
-    if (showModal && categories.length === 0) {
-      categoriesApi.getAll().then(setCategories).catch(() => setCategories([]));
+    if (showModal && jobTypes.length === 0) {
+      categoriesApi.getJobTypes(true).then(setJobTypes).catch(() => setJobTypes([]));
     }
-  }, [showModal, categories.length]);
+  }, [showModal, jobTypes.length]);
+
+  useEffect(() => {
+    if (!form.job_type_id) { setCategories([]); return; }
+    categoriesApi.getByJobType(Number(form.job_type_id)).then(setCategories).catch(() => setCategories([]));
+  }, [form.job_type_id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +77,11 @@ export default function MyEvaluationsPage() {
       });
       setSuccess(true);
       loadEvaluations();
-      setTimeout(() => { setShowModal(false); setSuccess(false); }, 1500);
+      setTimeout(() => {
+        setShowModal(false);
+        setSuccess(false);
+        setForm({ to_user_id: '', job_type_id: '', evaluation_category_id: '', score: '80', source_type: 'peer' });
+      }, 1500);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error al enviar evaluación');
     } finally {
@@ -190,16 +211,48 @@ export default function MyEvaluationsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Categoría</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Tu relación con esa persona</label>
+                    <select
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      value={form.source_type}
+                      onChange={(e) => setForm(f => ({ ...f, source_type: e.target.value as 'employer' | 'peer' | 'client', evaluation_category_id: '' }))}
+                    >
+                      <option value="employer">Soy/fui su Empleador o Jefe</option>
+                      <option value="peer">Soy/fui su Par o Colega</option>
+                      <option value="client">Soy/fui su Cliente</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Rubro</label>
+                    <select
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      value={form.job_type_id}
+                      onChange={(e) => setForm(f => ({ ...f, job_type_id: e.target.value, evaluation_category_id: '' }))}
+                      required
+                    >
+                      <option value="">Seleccionar...</option>
+                      {jobTypes.map(jt => <option key={jt.id} value={jt.id}>{jt.name}</option>)}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Subárea a evaluar</label>
                     <select
                       className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                       value={form.evaluation_category_id}
                       onChange={(e) => setForm(f => ({ ...f, evaluation_category_id: e.target.value }))}
                       required
+                      disabled={!form.job_type_id}
                     >
                       <option value="">Seleccionar...</option>
-                      {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      {availableCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
+                    {form.job_type_id && availableCategories.length === 0 && (
+                      <p className="text-xs text-gray-400 mt-1">
+                        No hay subáreas que un &quot;{sourceTypeLabels[form.source_type]}&quot; pueda evaluar en este rubro.
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -212,20 +265,8 @@ export default function MyEvaluationsPage() {
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Relación</label>
-                    <select
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      value={form.source_type}
-                      onChange={(e) => setForm(f => ({ ...f, source_type: e.target.value as 'employer' | 'peer' | 'client' }))}
-                    >
-                      <option value="employer">Empleador/Jefe</option>
-                      <option value="peer">Par/Colega</option>
-                      <option value="client">Cliente</option>
-                    </select>
-                  </div>
-
                   <Button type="submit" className="w-full" isLoading={submitting}>
+
                     Enviar Evaluación
                   </Button>
                 </form>

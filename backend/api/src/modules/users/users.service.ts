@@ -53,12 +53,36 @@ export class UsersService {
     return this.userRepo.save(user);
   }
 
-  async getRanking() {
-    return this.userRepo.find({
-      select: ['id', 'name', 'performance_score'],
-      order:  { performance_score: 'DESC' },
-      take:   10,
-    });
+  async getRanking(jobTypeId?: number) {
+    if (!jobTypeId) {
+      return this.userRepo.find({
+        select: ['id', 'name', 'performance_score'],
+        order:  { performance_score: 'DESC' },
+        take:   10,
+      });
+    }
+
+    // Ranking dentro de un rubro: promedio de los scores del usuario
+    // en las subáreas (evaluation_categories) de ese job_type.
+    return this.categoryScoreRepo
+      .createQueryBuilder('ucs')
+      .innerJoin(EvaluationCategory, 'cat', 'cat.id = ucs.evaluation_category_id')
+      .innerJoin(User, 'u', 'u.id = ucs.user_id')
+      .select('u.id',   'id')
+      .addSelect('u.name', 'name')
+      .addSelect('AVG(ucs.score)', 'performance_score')
+      .where('cat.job_type_id = :jobTypeId', { jobTypeId })
+      .andWhere('cat.is_active = true')
+      .groupBy('u.id')
+      .addGroupBy('u.name')
+      .orderBy('AVG(ucs.score)', 'DESC')
+      .limit(10)
+      .getRawMany()
+      .then(rows => rows.map(r => ({
+        id: Number(r.id),
+        name: r.name,
+        performance_score: Math.round(Number(r.performance_score) * 10) / 10,
+      })));
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -178,9 +202,8 @@ export class UsersService {
 
     return {
       ...base,
-      email:             user!.email,
-      global_trust_score: user!.global_trust_score,
-      role:              user!.role,
+      email: user!.email,
+      role:  user!.role,
     };
   }
 }

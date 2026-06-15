@@ -52,7 +52,52 @@ npm run dev
    `Empresa`).
 2. Iniciar sesión en `/login`.
 
+### Datos de ejemplo (seed)
+
+Para tener datos reales con los que probar (rubros, subáreas con pesos,
+empresas, trabajadores, scores y publicaciones):
+
+```bash
+cd backend/api
+npm run seed
+```
+
+Crea (de forma idempotente — se puede correr varias veces):
+- 3 rubros: Desarrollo de Software, Marketing Digital, Diseño UX/UI.
+- Subáreas/skills por rubro con pesos `employer/peer/client` distintos.
+- 3 empresas (TechCorp, InnovaLabs, CloudWorks) con sus cuentas `company`.
+- 5 trabajadores con empleos, ratings y `performance_score` calculado como
+  promedio ponderado de sus subáreas.
+- Perfiles de búsqueda activos (para `/professionals` con filtro por rubro).
+- 3 publicaciones de empleo (`/job-posts`).
+
+Todas las cuentas usan la contraseña `password123`:
+`admin@borasi.com`, `rrhh@techcorp.com`, `rrhh@innovalabs.io`,
+`rrhh@cloudworks.dev`, `juan@example.com`, `lucia@example.com`,
+`pedro@example.com`, `maria@example.com`, `carlos@example.com`.
+
 ---
+
+## Separación de cuentas Usuario vs Empresa
+
+- **Usuario (`role: user`)**: puede aplicar a empleos (`/jobs`), ver y
+  retirar sus solicitudes (`/applications`), evaluar a otros en subáreas
+  específicas (`/my-evaluations`). No puede crear publicaciones ni ver
+  candidatos.
+- **Empresa (`role: company`)**: gestiona sus búsquedas y candidatos en
+  `/job-posts` (crear publicación, ver candidatos, aceptar/rechazar) y
+  `/candidates`. No puede aplicar a empleos ni ver `/applications`/`/jobs`.
+- Estas restricciones están aplicadas tanto en el menú lateral como en el
+  backend (`@Roles(...)` en `hiring.controller.ts` y `matching.controller.ts`).
+- El "Score de Confianza" (`global_trust_score`) ya no se expone a usuarios
+  ni empresas: es un valor interno de cálculo, solo visible para `admin`
+  (`GET /users/:id/admin-view`).
+- Las evaluaciones ahora son por **subárea** (no hay "evaluar a la persona en
+  general"): se elige rubro → subárea, y solo se muestran las subáreas que
+  esa relación (empleador/par/cliente) puede evaluar según
+  `employer_weight`/`peer_weight`/`client_weight`. El score global de cada
+  persona es el promedio ponderado de sus subáreas (`category_weight`).
+
 
 ## Funcionalidades completadas en esta vuelta
 

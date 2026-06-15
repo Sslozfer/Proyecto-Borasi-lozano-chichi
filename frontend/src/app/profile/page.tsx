@@ -116,8 +116,8 @@ export default function ProfilePage() {
                   <p className="text-5xl font-bold text-blue-600 text-center">
                     {Math.round(profile?.performance_score ?? 0)}
                   </p>
-                  <p className="text-center text-sm text-gray-500 mt-1">
-                    Confianza: {Math.round((profile?.global_trust_score ?? 1) * 100)}%
+                  <p className="text-center text-xs text-gray-400 mt-2">
+                    Promedio ponderado de tus scores por área
                   </p>
                 </CardContent>
               </Card>

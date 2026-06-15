@@ -13,7 +13,6 @@ export interface PublicProfile {
 
 export interface OwnProfile extends PublicProfile {
   email: string;
-  global_trust_score: number;
   role: string;
   job_search: unknown[];
 }
@@ -26,8 +25,12 @@ export interface RankingEntry {
 
 export interface Category {
   id: number;
+  job_type_id: number;
   name: string;
   description: string;
+  employer_weight: number;
+  peer_weight: number;
+  client_weight: number;
   is_active: boolean;
 }
 
@@ -55,6 +58,7 @@ export interface Company {
 
 export interface JobPost {
   id: number;
+  job_type_id: number;
   title: string;
   description: string;
   location_label: string;
@@ -84,12 +88,22 @@ export const usersApi = {
   getMe:      ()         => apiClient.get<OwnProfile>('/users/me'),
   updateMe:   (data: { name?: string; email?: string }) => apiClient.patch<OwnProfile>('/users/me', data),
   getPublic:  (id: number) => apiClient.get<PublicProfile>(`/users/${id}`),
-  getRanking: ()         => apiClient.get<RankingEntry[]>('/users/ranking'),
+  getRanking: (jobTypeId?: number) =>
+    apiClient.get<RankingEntry[]>('/users/ranking', { params: jobTypeId ? { jobTypeId } : undefined }),
 };
 
 // ─── Categories ───────────────────────────────────────────────────────────────
+export interface JobType {
+  id: number;
+  name: string;
+  description: string | null;
+  is_active: boolean;
+}
+
 export const categoriesApi = {
-  getAll: () => apiClient.get<Category[]>('/categories'),
+  getAll:      ()              => apiClient.get<Category[]>('/categories'),
+  getJobTypes: (active = true) => apiClient.get<JobType[]>('/categories/job-types', { params: { active } }),
+  getByJobType: (jobTypeId: number) => apiClient.get<Category[]>('/categories/active', { params: { jobTypeId } }),
 };
 
 // ─── Ratings ─────────────────────────────────────────────────────────────────
@@ -121,6 +135,32 @@ export const jobsApi = {
   getMyApplications: ()               => apiClient.get<JobApplication[]>('/hiring/my-applications'),
   apply:             (jobPostId: number) => apiClient.post<JobApplication>(`/hiring/apply/${jobPostId}`),
   withdraw:          (appId: number)  => apiClient.patch(`/hiring/applications/${appId}/withdraw`),
+};
+
+// ─── Publicaciones de empresa (matching/posts) ─────────────────────────────────
+export interface CreateJobPostPayload {
+  job_type_id: number;
+  title: string;
+  description?: string;
+  salary_min?: number;
+  salary_max?: number;
+  currency?: string;
+  modality?: 'remote' | 'onsite' | 'hybrid';
+  location_label?: string;
+}
+
+export const jobPostsApi = {
+  getMy:      () => apiClient.get<JobPost[]>('/matching/posts/my'),
+  create:     (payload: CreateJobPostPayload) => apiClient.post<JobPost>('/matching/posts', payload),
+  getCandidates: (postId: number) => apiClient.get<unknown[]>(`/matching/posts/${postId}/candidates`),
+};
+
+// ─── Postulaciones recibidas (empresa) ─────────────────────────────────────────
+export const hiringApi = {
+  getApplicationsForPost: (jobPostId: number) =>
+    apiClient.get<JobApplication[]>(`/hiring/posts/${jobPostId}/applications`),
+  reviewApplication: (appId: number, accept: boolean, reason?: string) =>
+    apiClient.patch(`/hiring/applications/${appId}/review`, { accept, reason }),
 };
 
 // ─── Employments ──────────────────────────────────────────────────────────────

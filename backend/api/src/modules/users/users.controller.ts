@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Body, Param, Req, UseGuards, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Query, Req, UseGuards, ParseIntPipe } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/jwt-auth.guard';
 import { User } from './users.entity';
@@ -13,10 +13,10 @@ export class UsersController {
     return this.usersService.create(data);
   }
 
-  // Ranking público
+  // Ranking público (opcionalmente filtrado por rubro/job_type)
   @Get('ranking')
-  getRanking() {
-    return this.usersService.getRanking();
+  getRanking(@Query('jobTypeId') jobTypeId?: string) {
+    return this.usersService.getRanking(jobTypeId ? Number(jobTypeId) : undefined);
   }
 
   // Perfil propio

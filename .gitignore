@@ -8,12 +8,12 @@ frontend/.next/
 frontend/out/
 
 # Env (no subir secretos)
-.env
-.env.*.local
-backend/api/.env
-!backend/api/.env.example
-!backend/.env.example
-!frontend/.env.example
+#.env
+#.env.*.local
+#backend/api/.env
+#!backend/api/.env.example
+#!backend/.env.example
+#!frontend/.env.example
 
 # Logs
 *.log

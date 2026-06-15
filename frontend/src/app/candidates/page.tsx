@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { RoleGuard } from '@/components/common/RoleGuard';
 import { Card, CardContent } from '@/components/common/Card';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -56,6 +57,7 @@ export default function CandidatesPage() {
   );
 
   return (
+    <RoleGuard allow={['company', 'admin']}>
     <MainLayout>
       <div className="space-y-6">
         <div>
@@ -151,5 +153,6 @@ export default function CandidatesPage() {
         </div>
       </div>
     </MainLayout>
+    </RoleGuard>
   );
 }

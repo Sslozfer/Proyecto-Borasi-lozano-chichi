@@ -26,21 +26,27 @@ import {
 import { useAuthStore } from '@/store/auth.store';
 import { Avatar } from '@/components/common/Avatar';
 
-const navItems = [
-  { href: '/dashboard',       label: 'Dashboard',        icon: LayoutDashboard },
-  { href: '/search',          label: 'Buscar',            icon: Search },
-  { href: '/professionals',   label: 'Profesionales',     icon: Users },
-  { href: '/companies',       label: 'Empresas',          icon: Building2 },
-  { href: '/jobs',            label: 'Empleos',           icon: Briefcase },
-  { href: '/ratings',         label: 'Evaluaciones',      icon: Star },
-  { href: '/my-evaluations',  label: 'Mis Evaluaciones',  icon: ClipboardList },
-  { href: '/analytics',       label: 'Analytics',         icon: BarChart3 },
-  { href: '/insights',        label: 'Insights',          icon: TrendingUp },
-  { href: '/rankings',        label: 'Rankings',          icon: Trophy },
-  { href: '/applications',    label: 'Postulaciones',     icon: FileText },
-  { href: '/candidates',      label: 'Candidatos',        icon: Users },
-  { href: '/profile',         label: 'Mi Perfil',         icon: UserCircle },
-  { href: '/settings',        label: 'Configuración',     icon: Settings },
+const baseNavItems = [
+  { href: '/dashboard',       label: 'Dashboard',        icon: LayoutDashboard, roles: ['user', 'company', 'admin'] },
+  { href: '/search',          label: 'Buscar',            icon: Search,          roles: ['user', 'company', 'admin'] },
+  { href: '/professionals',   label: 'Profesionales',     icon: Users,           roles: ['user', 'company', 'admin'] },
+  { href: '/companies',       label: 'Empresas',          icon: Building2,       roles: ['user', 'company', 'admin'] },
+
+  // Solo profesionales: buscar y aplicar a empleos
+  { href: '/jobs',            label: 'Empleos',           icon: Briefcase,       roles: ['user', 'admin'] },
+  { href: '/applications',    label: 'Mis Solicitudes',   icon: FileText,        roles: ['user', 'admin'] },
+
+  // Solo empresas: publicar búsquedas y ver candidatos
+  { href: '/job-posts',       label: 'Mis Publicaciones', icon: Briefcase,       roles: ['company', 'admin'] },
+  { href: '/candidates',      label: 'Candidatos',        icon: Users,           roles: ['company', 'admin'] },
+
+  { href: '/ratings',         label: 'Evaluaciones',      icon: Star,            roles: ['user', 'company', 'admin'] },
+  { href: '/my-evaluations',  label: 'Mis Evaluaciones',  icon: ClipboardList,   roles: ['user', 'company', 'admin'] },
+  { href: '/analytics',       label: 'Analytics',         icon: BarChart3,       roles: ['user', 'company', 'admin'] },
+  { href: '/insights',        label: 'Insights',          icon: TrendingUp,      roles: ['user', 'company', 'admin'] },
+  { href: '/rankings',        label: 'Rankings',          icon: Trophy,          roles: ['user', 'company', 'admin'] },
+  { href: '/profile',         label: 'Mi Perfil',         icon: UserCircle,      roles: ['user', 'company', 'admin'] },
+  { href: '/settings',        label: 'Configuración',     icon: Settings,        roles: ['user', 'company', 'admin'] },
 ];
 
 interface MainLayoutProps {
@@ -52,6 +58,9 @@ export function MainLayout({ children }: MainLayoutProps) {
   const router = useRouter();
   const { user, clearAuth } = useAuthStore();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const role = user?.role ?? 'user';
+  const navItems = baseNavItems.filter((item) => item.roles.includes(role));
 
   const handleLogout = () => {
     clearAuth();

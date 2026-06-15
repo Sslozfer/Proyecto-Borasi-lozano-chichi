@@ -3,25 +3,32 @@
 import React, { useEffect, useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Card, CardContent } from '@/components/common/Card';
-import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { Avatar } from '@/components/common/Avatar';
 import { Input } from '@/components/common/Input';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
-import { usersApi, type RankingEntry } from '@/lib/api';
+import { usersApi, categoriesApi, type RankingEntry, type JobType } from '@/lib/api';
 
 export default function ProfessionalsPage() {
   const [professionals, setProfessionals] = useState<RankingEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
 
+  const [jobTypes, setJobTypes] = useState<JobType[]>([]);
+  const [jobTypeId, setJobTypeId] = useState<number | ''>('');
+
   useEffect(() => {
-    usersApi.getRanking()
+    categoriesApi.getJobTypes(true).then(setJobTypes).catch(() => setJobTypes([]));
+  }, []);
+
+  useEffect(() => {
+    setLoading(true);
+    usersApi.getRanking(jobTypeId || undefined)
       .then(setProfessionals)
       .catch(() => setProfessionals([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [jobTypeId]);
 
   const filtered = professionals.filter((p) =>
     p.name.toLowerCase().includes(query.toLowerCase())
@@ -37,7 +44,7 @@ export default function ProfessionalsPage() {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
             <Input
@@ -47,6 +54,14 @@ export default function ProfessionalsPage() {
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
+          <select
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-64"
+            value={jobTypeId}
+            onChange={(e) => setJobTypeId(e.target.value ? Number(e.target.value) : '')}
+          >
+            <option value="">Todos los rubros</option>
+            {jobTypes.map(jt => <option key={jt.id} value={jt.id}>{jt.name}</option>)}
+          </select>
         </div>
 
         {loading && (
@@ -60,7 +75,7 @@ export default function ProfessionalsPage() {
         {!loading && filtered.length === 0 && (
           <p className="text-center text-gray-500 py-8">
             {professionals.length === 0
-              ? 'Todavía no hay profesionales con score registrado.'
+              ? 'Todavía no hay profesionales con score registrado en este rubro.'
               : 'No se encontraron profesionales con ese nombre.'}
           </p>
         )}
@@ -84,7 +99,7 @@ export default function ProfessionalsPage() {
                   <div className="mb-4">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium text-gray-700">
-                        Score Global
+                        {jobTypeId ? 'Score en este rubro' : 'Score Global'}
                       </span>
                       <span className="text-2xl font-bold text-blue-600">
                         {Math.round(professional.performance_score)}

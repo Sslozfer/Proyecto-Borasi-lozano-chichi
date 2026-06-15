@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { RoleGuard } from '@/components/common/RoleGuard';
 import { Card, CardContent } from '@/components/common/Card';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -50,6 +51,7 @@ export default function ApplicationsPage() {
   const acceptedCount = applications.filter((a) => a.status === 'accepted' || a.status === 'auto_accepted').length;
 
   return (
+    <RoleGuard allow={['user', 'admin']}>
     <MainLayout>
       <div className="space-y-6">
         <div>
@@ -169,5 +171,6 @@ export default function ApplicationsPage() {
         </div>
       </div>
     </MainLayout>
+    </RoleGuard>
   );
 }
