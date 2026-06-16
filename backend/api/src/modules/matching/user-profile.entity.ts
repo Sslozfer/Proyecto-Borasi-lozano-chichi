@@ -33,7 +33,11 @@ export class UserProfile {
   modality: string | null;
 
   @Column({ default: true })
-  is_active: boolean; // si está buscando trabajo activamente
+  is_active: boolean;
+
+  // Skills seleccionadas por el usuario (array de evaluation_category ids)
+  @Column({ type: 'jsonb', default: '[]' })
+  skill_category_ids: number[]; // si está buscando trabajo activamente
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   updated_at: Date;

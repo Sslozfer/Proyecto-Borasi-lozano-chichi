@@ -218,23 +218,30 @@ async function main() {
 
   // ─── 6. USER PROFILES (perfil de búsqueda activa, para matching) ───────────
   const profiles = [
-    { email: 'juan@example.com',   job_type: 'Desarrollo de Software', location: 'Buenos Aires, Argentina', salary_min: 1500, salary_max: 2500, currency: 'USD', modality: 'remote' },
-    { email: 'lucia@example.com',  job_type: 'Desarrollo de Software', location: 'Córdoba, Argentina',      salary_min: 1200, salary_max: 2000, currency: 'USD', modality: 'hybrid' },
-    { email: 'pedro@example.com',  job_type: 'Desarrollo de Software', location: 'Rosario, Argentina',      salary_min: 1000, salary_max: 1800, currency: 'USD', modality: 'remote' },
-    { email: 'maria@example.com',  job_type: 'Marketing Digital',      location: 'Buenos Aires, Argentina', salary_min: 900,  salary_max: 1500, currency: 'USD', modality: 'onsite' },
-    { email: 'carlos@example.com', job_type: 'Diseño UX/UI',           location: 'Mendoza, Argentina',      salary_min: 800,  salary_max: 1400, currency: 'USD', modality: 'remote' },
+    { email: 'juan@example.com',   job_type: 'Desarrollo de Software', location: 'Buenos Aires, Argentina', salary_min: 1500, salary_max: 2500, currency: 'USD', modality: 'remote',  skills: ['Calidad de Código', 'Liderazgo Técnico'] },
+    { email: 'lucia@example.com',  job_type: 'Desarrollo de Software', location: 'Córdoba, Argentina',      salary_min: 1200, salary_max: 2000, currency: 'USD', modality: 'hybrid',  skills: ['Calidad de Código', 'Comunicación'] },
+    { email: 'pedro@example.com',  job_type: 'Desarrollo de Software', location: 'Rosario, Argentina',      salary_min: 1000, salary_max: 1800, currency: 'USD', modality: 'remote',  skills: ['Cumplimiento de Plazos'] },
+    { email: 'maria@example.com',  job_type: 'Marketing Digital',      location: 'Buenos Aires, Argentina', salary_min: 900,  salary_max: 1500, currency: 'USD', modality: 'onsite',  skills: ['Creatividad', 'Gestión de Campañas'] },
+    { email: 'carlos@example.com', job_type: 'Diseño UX/UI',           location: 'Mendoza, Argentina',      salary_min: 800,  salary_max: 1400, currency: 'USD', modality: 'remote',  skills: ['Diseño Visual', 'Usabilidad'] },
   ];
   for (const p of profiles) {
     const jobTypeId = jobTypeIds[p.job_type];
+    const skillIds = (p.skills ?? []).map((s: string) => categoryIds[s]).filter(Boolean);
     const existing = await client.query(
       'SELECT 1 FROM user_profiles WHERE user_id = $1 AND job_type_id = $2',
       [userIds[p.email], jobTypeId],
     );
-    if (existing.rows.length > 0) continue;
+    if (existing.rows.length > 0) {
+      await client.query(
+        'UPDATE user_profiles SET skill_category_ids = $1 WHERE user_id = $2 AND job_type_id = $3',
+        [JSON.stringify(skillIds), userIds[p.email], jobTypeId],
+      );
+      continue;
+    }
     await client.query(
-      `INSERT INTO user_profiles (user_id, job_type_id, location_label, salary_min, salary_max, currency, modality, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, true)`,
-      [userIds[p.email], jobTypeId, p.location, p.salary_min, p.salary_max, p.currency, p.modality],
+      `INSERT INTO user_profiles (user_id, job_type_id, location_label, salary_min, salary_max, currency, modality, is_active, skill_category_ids)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8)`,
+      [userIds[p.email], jobTypeId, p.location, p.salary_min, p.salary_max, p.currency, p.modality, JSON.stringify(skillIds)],
     );
   }
 
@@ -330,7 +337,30 @@ async function main() {
     console.log(`  ${email} -> performance_score = ${performanceScore}`);
   }
 
-  // ─── 9. JOB POSTS (publicaciones de las empresas) ──────────────────────────
+  // ─── 9. COMPANY JOB TYPES (áreas de cada empresa) ─────────────────────────
+  const companyJobTypeMap = [
+    { company: 'TechCorp',    job_types: ['Desarrollo de Software'] },
+    { company: 'InnovaLabs',  job_types: ['Desarrollo de Software', 'Marketing Digital'] },
+    { company: 'CloudWorks',  job_types: ['Diseño UX/UI', 'Desarrollo de Software'] },
+  ];
+  for (const entry of companyJobTypeMap) {
+    const coId = companyIds[entry.company];
+    for (const jtName of entry.job_types) {
+      const jtId = jobTypeIds[jtName];
+      const ex = await client.query(
+        'SELECT 1 FROM company_job_types WHERE company_id = $1 AND job_type_id = $2',
+        [coId, jtId],
+      );
+      if (ex.rows.length === 0) {
+        await client.query(
+          'INSERT INTO company_job_types (company_id, job_type_id) VALUES ($1, $2)',
+          [coId, jtId],
+        );
+      }
+    }
+  }
+
+  // ─── 10. JOB POSTS (publicaciones de las empresas) ──────────────────────────
   const jobPosts = [
     { company: 'rrhh@techcorp.com',   job_type: 'Desarrollo de Software', title: 'Senior React Developer', description: 'Buscamos dev frontend senior para equipo de producto.', salary_min: 1800, salary_max: 2800, currency: 'USD', modality: 'remote', location: 'Remoto (LatAm)' },
     { company: 'rrhh@innovalabs.io', job_type: 'Marketing Digital',      title: 'Marketing Specialist',   description: 'Gestión de campañas de performance y contenido.',       salary_min: 900,  salary_max: 1500, currency: 'USD', modality: 'onsite', location: 'Buenos Aires, Argentina' },

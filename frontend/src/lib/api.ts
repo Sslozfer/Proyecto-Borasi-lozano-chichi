@@ -54,6 +54,7 @@ export interface Company {
   internal_reputation: number;
   external_perception: number;
   contact_email: string | null;
+  job_types: JobType[];
 }
 
 export interface JobPost {
@@ -75,12 +76,21 @@ export interface JobApplication {
   id: number;
   job_post_id: number;
   user_id: number;
+  mode: string;
   status: string;
   compatibility_score: number | null;
   rejection_reason: string | null;
   conditions_snapshot: Record<string, unknown> | null;
   auto_offer_expires_at: string | null;
   created_at: string;
+  job_post?: JobPost | null;
+}
+
+export interface UserLookup {
+  id: number;
+  name: string;
+  identity_verified: boolean;
+  performance_score: number;
 }
 
 // ─── Users ───────────────────────────────────────────────────────────────────
@@ -88,8 +98,14 @@ export const usersApi = {
   getMe:      ()         => apiClient.get<OwnProfile>('/users/me'),
   updateMe:   (data: { name?: string; email?: string }) => apiClient.patch<OwnProfile>('/users/me', data),
   getPublic:  (id: number) => apiClient.get<PublicProfile>(`/users/${id}`),
-  getRanking: (jobTypeId?: number) =>
-    apiClient.get<RankingEntry[]>('/users/ranking', { params: jobTypeId ? { jobTypeId } : undefined }),
+  getRanking: (jobTypeId?: number, categoryId?: number) => {
+    const params: Record<string, number> = {};
+    if (jobTypeId)  params.jobTypeId  = jobTypeId;
+    if (categoryId) params.categoryId = categoryId;
+    return apiClient.get<RankingEntry[]>('/users/ranking', { params });
+  },
+  lookup: (q: string) =>
+    apiClient.get<UserLookup[]>('/users/lookup', { params: { q } }),
 };
 
 // ─── Categories ───────────────────────────────────────────────────────────────
@@ -118,16 +134,28 @@ export interface RatingEntry {
   is_anonymous?: boolean;
 }
 
+export interface EvaluableResult {
+  categories: Category[];
+  available_sources: ('employer' | 'peer' | 'client')[];
+  shared_companies: { id: number; name: string }[];
+}
+
 export const ratingsApi = {
-  create:      (payload: CreateRatingPayload) => apiClient.post('/ratings', payload),
-  getReceived: () => apiClient.get<RatingEntry[]>('/ratings/received'),
-  getGiven:    () => apiClient.get<RatingEntry[]>('/ratings/given'),
+  create:         (payload: CreateRatingPayload)   => apiClient.post('/ratings', payload),
+  getReceived:    ()                               => apiClient.get<RatingEntry[]>('/ratings/received'),
+  getGiven:       ()                               => apiClient.get<RatingEntry[]>('/ratings/given'),
+  getEvaluable:   (toUserId: number)               => apiClient.get<EvaluableResult>(`/ratings/evaluable/${toUserId}`),
 };
 
 // ─── Companies ────────────────────────────────────────────────────────────────
 export const companiesApi = {
-  getAll: ()           => apiClient.get<Company[]>('/companies'),
-  getOne: (id: number) => apiClient.get<Company>(`/companies/${id}`),
+  getAll:        (jobTypeId?: number) =>
+    apiClient.get<Company[]>('/companies', { params: jobTypeId ? { jobTypeId } : undefined }),
+  getOne:        (id: number)          => apiClient.get<Company>(`/companies/${id}`),
+  getMyCompany:  ()                    => apiClient.get<Company>('/companies/me'),
+  setMyJobTypes: (job_type_ids: number[]) => apiClient.put<JobType[]>('/companies/me/job-types', { job_type_ids }),
+  updateMe:      (data: { name?: string; domain?: string; contact_email?: string }) =>
+    apiClient.patch<Company>('/companies/me', data),
 };
 
 // ─── Jobs (matching + hiring) ─────────────────────────────────────────────────
@@ -161,6 +189,14 @@ export const hiringApi = {
     apiClient.get<JobApplication[]>(`/hiring/posts/${jobPostId}/applications`),
   reviewApplication: (appId: number, accept: boolean, reason?: string) =>
     apiClient.patch(`/hiring/applications/${appId}/review`, { accept, reason }),
+};
+
+// ─── Skills / Matching profile ───────────────────────────────────────────────
+export const matchingApi = {
+  getMySkills:  ()                           => apiClient.get<number[]>('/matching/skills'),
+  setMySkills:  (skill_category_ids: number[]) => apiClient.put('/matching/skills', { skill_category_ids }),
+  getMyProfile: (jobTypeId: number)           => apiClient.get('/matching/profile/' + jobTypeId),
+  upsertProfile: (data: Record<string, unknown>) => apiClient.put('/matching/profile', data),
 };
 
 // ─── Employments ──────────────────────────────────────────────────────────────

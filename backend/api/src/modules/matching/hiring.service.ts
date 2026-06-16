@@ -154,11 +154,20 @@ export class HiringService {
   // CONSULTAS
   // ─────────────────────────────────────────────────────────────────────────────
 
-  async getMyApplications(userId: number): Promise<JobApplication[]> {
-    return this.applicationRepo.find({
+  async getMyApplications(userId: number) {
+    const apps = await this.applicationRepo.find({
       where: { user_id: userId },
       order: { created_at: 'DESC' },
     });
+    // Enriquecer con datos del job_post
+    const postIds = [...new Set(apps.map(a => a.job_post_id))];
+    if (!postIds.length) return [];
+    const posts = await this.jobPostRepo.findByIds(postIds);
+    const postMap = new Map(posts.map(p => [p.id, p]));
+    return apps.map(a => ({
+      ...a,
+      job_post: postMap.get(a.job_post_id) ?? null,
+    }));
   }
 
   async getApplicationsForPost(

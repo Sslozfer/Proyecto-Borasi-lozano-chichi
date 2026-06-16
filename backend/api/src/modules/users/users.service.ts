@@ -43,6 +43,22 @@ export class UsersService {
     return this.userRepo.findOne({ where: { id } });
   }
 
+  async lookupUser(query: string) {
+    // Busca por ID exacto o nombre parcial, solo usuarios role='user'
+    const byId = parseInt(query, 10);
+    if (!isNaN(byId)) {
+      const u = await this.userRepo.findOne({ where: { id: byId, role: 'user' }, select: ['id', 'name', 'identity_verified', 'performance_score'] });
+      return u ? [u] : [];
+    }
+    return this.userRepo
+      .createQueryBuilder('u')
+      .select(['u.id', 'u.name', 'u.identity_verified', 'u.performance_score'])
+      .where('u.role = :role', { role: 'user' })
+      .andWhere('LOWER(u.name) LIKE :q', { q: `%${query.toLowerCase()}%` })
+      .limit(10)
+      .getMany();
+  }
+
   async updateOwnProfile(userId: number, data: { name?: string; email?: string }) {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('Usuario no encontrado');
@@ -53,21 +69,41 @@ export class UsersService {
     return this.userRepo.save(user);
   }
 
-  async getRanking(jobTypeId?: number) {
+  async getRanking(jobTypeId?: number, categoryId?: number) {
     if (!jobTypeId) {
       return this.userRepo.find({
         select: ['id', 'name', 'performance_score'],
+        where:  { role: 'user' },
         order:  { performance_score: 'DESC' },
-        take:   10,
+        take:   50,
       });
     }
 
     // Ranking dentro de un rubro: promedio de los scores del usuario
     // en las subáreas (evaluation_categories) de ese job_type.
+    // Filtrar por categoría específica (skill)
+    if (categoryId) {
+      return this.categoryScoreRepo
+        .createQueryBuilder('ucs')
+        .innerJoin(User, 'u', "u.id = ucs.user_id AND u.role = 'user'")
+        .select('u.id',   'id')
+        .addSelect('u.name', 'name')
+        .addSelect('ucs.score', 'performance_score')
+        .where('ucs.evaluation_category_id = :categoryId', { categoryId })
+        .orderBy('ucs.score', 'DESC')
+        .limit(50)
+        .getRawMany()
+        .then(rows => rows.map(r => ({
+          id: Number(r.id),
+          name: r.name,
+          performance_score: Math.round(Number(r.performance_score) * 10) / 10,
+        })));
+    }
+
     return this.categoryScoreRepo
       .createQueryBuilder('ucs')
       .innerJoin(EvaluationCategory, 'cat', 'cat.id = ucs.evaluation_category_id')
-      .innerJoin(User, 'u', 'u.id = ucs.user_id')
+      .innerJoin(User, 'u', "u.id = ucs.user_id AND u.role = 'user'")
       .select('u.id',   'id')
       .addSelect('u.name', 'name')
       .addSelect('AVG(ucs.score)', 'performance_score')
@@ -76,7 +112,7 @@ export class UsersService {
       .groupBy('u.id')
       .addGroupBy('u.name')
       .orderBy('AVG(ucs.score)', 'DESC')
-      .limit(10)
+      .limit(50)
       .getRawMany()
       .then(rows => rows.map(r => ({
         id: Number(r.id),

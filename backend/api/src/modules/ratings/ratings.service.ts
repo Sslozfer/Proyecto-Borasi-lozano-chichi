@@ -8,8 +8,10 @@ import { RatingWeight } from '../scoring/rating-weight.entity';
 import { FraudService } from '../fraud/fraud.service';
 import { ScoringService } from '../scoring/scoring.service';
 
-const RATE_LIMIT_PER_HOUR = 20;
-const COOLDOWN_MS         = 10 * 60_000;
+const RATE_LIMIT_PER_HOUR_USER    = 30;
+const RATE_LIMIT_PER_HOUR_COMPANY = 100;
+const COOLDOWN_MS_USER    = 5 * 60_000;   // 5 min entre votos al mismo usuario
+const COOLDOWN_MS_COMPANY = 1 * 60_000;   // 1 min para empresas
 
 @Injectable()
 export class RatingsService {
@@ -76,7 +78,8 @@ export class RatingsService {
     const recentCount = await this.ratingRepo.count({
       where: { from_user_id, created_at: MoreThan(new Date(Date.now() - 3_600_000)) },
     });
-    if (recentCount >= RATE_LIMIT_PER_HOUR)
+    const rateLimit = fromUser.role === 'company' ? RATE_LIMIT_PER_HOUR_COMPANY : RATE_LIMIT_PER_HOUR_USER;
+    if (recentCount >= rateLimit)
       throw new BadRequestException('Límite de votos por hora alcanzado');
 
     // ─── Cooldown ────────────────────────────────────────────────────────────
@@ -85,7 +88,8 @@ export class RatingsService {
       where: { from_user_id, to_user_id },
       order: { created_at: 'DESC' },
     });
-    if (lastRating && Date.now() - new Date(lastRating.created_at).getTime() < COOLDOWN_MS)
+    const cooldownMs = fromUser.role === 'company' ? COOLDOWN_MS_COMPANY : COOLDOWN_MS_USER;
+    if (lastRating && Date.now() - new Date(lastRating.created_at).getTime() < cooldownMs)
       throw new BadRequestException('Cooldown activo para este usuario');
 
     // ─── Relación verificada ─────────────────────────────────────────────────
@@ -222,7 +226,105 @@ export class RatingsService {
     return result.length > 0;
   }
 
-  // ─── Evaluaciones del usuario ────────────────────────────────────────────────
+  // ─── Subáreas que fromUser puede evaluar sobre toUser ────────────────────────
+  // Lógica:
+  // 1. Obtener los job_types de los empleos activos del toUser
+  // 2. Determinar qué relación tiene fromUser con toUser:
+  //    - employer: fromUser tiene un empleo de tipo 'company' o es employer de toUser
+  //      (en la misma empresa, pero el fromUser tiene role company)
+  //    - peer: fromUser y toUser coinciden en al menos 1 empleo (misma empresa)
+  //    - client: cualquier usuario puede ser cliente (no requiere empleo compartido)
+  // 3. Filtrar las categorías activas de esos job_types según los pesos de la fuente
+  async getEvaluableCategories(fromUserId: number, toUserId: number): Promise<{
+    categories: EvaluationCategory[];
+    available_sources: ('employer' | 'peer' | 'client')[];
+    shared_companies: { id: number; name: string }[];
+  }> {
+    if (fromUserId === toUserId)
+      return { categories: [], available_sources: [], shared_companies: [] };
+
+    const em = this.ratingRepo.manager;
+
+    // Empleos activos del toUser (sin end_date o end_date en el futuro)
+    const toEmployments: { user_id: number; company_id: number; verification_level: number }[] =
+      await em.query(
+        `SELECT company_id, verification_level
+         FROM employments
+         WHERE user_id = $1 AND (end_date IS NULL OR end_date > CURRENT_DATE)`,
+        [toUserId],
+      );
+
+    if (!toEmployments.length)
+      return { categories: [], available_sources: [], shared_companies: [] };
+
+    // Empleos del fromUser en las mismas empresas
+    const toCompanyIds = toEmployments.map(e => e.company_id);
+    const fromEmployments: { company_id: number; verification_level: number }[] =
+      await em.query(
+        `SELECT company_id, verification_level
+         FROM employments
+         WHERE user_id = $1 AND company_id = ANY($2)
+           AND (end_date IS NULL OR end_date > CURRENT_DATE)`,
+        [fromUserId, toCompanyIds],
+      );
+
+    // Empresas compartidas (para mostrar al usuario)
+    const sharedCompanyIds = fromEmployments.map(e => e.company_id);
+    const sharedCompanies: { id: number; name: string }[] = sharedCompanyIds.length
+      ? await em.query(
+          `SELECT id, name FROM companies WHERE id = ANY($1)`,
+          [sharedCompanyIds],
+        )
+      : [];
+
+    // El fromUser es de tipo 'company' (jefe/empresa)
+    const fromUserRole: string = (await em.query(
+      `SELECT role FROM users WHERE id = $1`,
+      [fromUserId],
+    ))[0]?.role ?? 'user';
+
+    const availableSources: ('employer' | 'peer' | 'client')[] = [];
+
+    // Employer: el fromUser tiene role 'company' y está en la misma empresa que toUser
+    if (fromUserRole === 'company' && sharedCompanyIds.length > 0)
+      availableSources.push('employer');
+
+    // Peer: ambos tienen empleos en la misma empresa (y fromUser no es empresa)
+    if (fromUserRole !== 'company' && sharedCompanyIds.length > 0)
+      availableSources.push('peer');
+
+    // Client: cualquiera (sin restricción de empresa compartida)
+    availableSources.push('client');
+
+    // job_type_ids de los empleos del toUser
+    const jobTypeRows: { job_type_id: number }[] = await em.query(
+      `SELECT DISTINCT uj.job_type_id
+       FROM user_profiles uj
+       WHERE uj.user_id = $1 AND uj.is_active = true`,
+      [toUserId],
+    );
+    const jobTypeIds = jobTypeRows.map(r => r.job_type_id);
+
+    if (!jobTypeIds.length)
+      return { categories: [], available_sources: availableSources, shared_companies: sharedCompanies };
+
+    // Categorías activas de esos job_types que al menos una fuente disponible puede usar
+    const cats = await this.categoryRepo
+      .createQueryBuilder('cat')
+      .where('cat.job_type_id IN (:...jobTypeIds)', { jobTypeIds })
+      .andWhere('cat.is_active = true')
+      .andWhere(
+        availableSources.map(s => ({
+          employer: 'cat.employer_weight > 0',
+          peer:     'cat.peer_weight > 0',
+          client:   'cat.client_weight > 0',
+        }[s])).join(' OR ') || '1=0',
+      )
+      .orderBy('cat.category_weight', 'DESC')
+      .getMany();
+
+    return { categories: cats, available_sources: availableSources, shared_companies: sharedCompanies };
+  }
 
   async getReceived(userId: number) {
     return this.ratingRepo

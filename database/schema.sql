@@ -234,3 +234,22 @@ CREATE INDEX idx_voter_rel_user      ON voter_reliability(user_id);
 CREATE INDEX idx_user_profiles_job   ON user_profiles(job_type_id);
 CREATE INDEX idx_job_posts_job_type  ON job_posts(job_type_id);
 CREATE INDEX idx_job_posts_company   ON job_posts(company_id);
+-- ────────────────────────────────────────────────────────────
+-- ÁREAS DE EMPRESA (job_types en que opera cada empresa)
+-- ────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS company_job_types (
+  company_id   INT REFERENCES companies(id) ON DELETE CASCADE,
+  job_type_id  INT REFERENCES job_types(id) ON DELETE CASCADE,
+  PRIMARY KEY (company_id, job_type_id)
+);
+
+-- skills en user_profiles (columna jsonb)
+-- Se agrega si no existe (idempotente via ALTER TABLE IF NOT EXISTS equivalente)
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name='user_profiles' AND column_name='skill_category_ids'
+  ) THEN
+    ALTER TABLE user_profiles ADD COLUMN skill_category_ids JSONB DEFAULT '[]'::jsonb;
+  END IF;
+END $$;

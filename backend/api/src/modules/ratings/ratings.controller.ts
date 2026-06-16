@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Req, UseGuards, ParseIntPipe } from '@nestjs/common';
 import { RatingsService } from './ratings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { IsInt, Min, Max, IsIn, IsOptional, IsString } from 'class-validator';
@@ -52,5 +52,10 @@ export class RatingsController {
   @Get('given')
   getGiven(@Req() req) {
     return this.ratingsService.getGiven(req.user.id);
+  }
+
+  @Get('evaluable/:toUserId')
+  getEvaluable(@Param('toUserId', ParseIntPipe) toUserId: number, @Req() req) {
+    return this.ratingsService.getEvaluableCategories(req.user.id, toUserId);
   }
 }

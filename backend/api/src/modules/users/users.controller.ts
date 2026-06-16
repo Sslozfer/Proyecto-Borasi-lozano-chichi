@@ -13,10 +13,22 @@ export class UsersController {
     return this.usersService.create(data);
   }
 
+  @Get('lookup')
+  lookup(@Query('q') q: string) {
+    if (!q || q.trim().length < 1) return [];
+    return this.usersService.lookupUser(q.trim());
+  }
+
   // Ranking público (opcionalmente filtrado por rubro/job_type)
   @Get('ranking')
-  getRanking(@Query('jobTypeId') jobTypeId?: string) {
-    return this.usersService.getRanking(jobTypeId ? Number(jobTypeId) : undefined);
+  getRanking(
+    @Query('jobTypeId')  jobTypeId?:  string,
+    @Query('categoryId') categoryId?: string,
+  ) {
+    return this.usersService.getRanking(
+      jobTypeId  ? Number(jobTypeId)  : undefined,
+      categoryId ? Number(categoryId) : undefined,
+    );
   }
 
   // Perfil propio
